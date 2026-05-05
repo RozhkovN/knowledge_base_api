@@ -26,6 +26,8 @@ import { PageHeader } from "@/src/components/page-header";
 import { useKnowledgeTree } from "@/src/lib/knowledge-api";
 import type { CompetencyType, Discipline } from "@/src/types";
 
+const PLACEHOLDER_VALUES = new Set(["", "-", "_", "—"]);
+
 function mapCompetencyType(code: number): CompetencyType {
   switch (code) {
     case 0:
@@ -37,6 +39,10 @@ function mapCompetencyType(code: number): CompetencyType {
     default:
       return "ОПК";
   }
+}
+
+function isMeaningfulText(text: string | undefined): boolean {
+  return !PLACEHOLDER_VALUES.has((text ?? "").trim());
 }
 
 export default function Home() {
@@ -77,26 +83,39 @@ export default function Home() {
       for (const spec of direction.specializations ?? []) {
         if (spec.id !== selectedSpecializationId) continue;
         return (spec.semesters ?? []).flatMap((semester) =>
-          (semester.disciplines ?? []).map((disc) => ({
-            id: disc.id,
-            name: disc.name,
-            semester: semester.number,
-            skills: (disc.competencies ?? []).map((comp) => ({
-              id: comp.id,
-              name: comp.description,
-              type: mapCompetencyType(comp.competenceType),
-              level: "знать" as const,
-            })),
-            type:
-              disc.competencies?.[0]?.competenceType === 0
-                ? "ОПК"
-                : disc.competencies?.[0]?.competenceType === 1
-                  ? "УК"
-                  : "ПК",
-            description:
-              disc.description ||
-              (disc.competencies?.[0]?.description ?? "").slice(0, 120),
-          })),
+          (semester.disciplines ?? []).map((disc) => {
+            const meaningfulCompetencies = (disc.competencies ?? []).filter(
+              (comp) => isMeaningfulText(comp.description),
+            );
+            const competencySource =
+              meaningfulCompetencies.length > 0
+                ? meaningfulCompetencies
+                : (disc.competencies ?? []);
+            const firstMeaningfulDescription = competencySource.find((comp) =>
+              isMeaningfulText(comp.description),
+            )?.description;
+
+            return {
+              id: disc.id,
+              name: disc.name,
+              semester: semester.number,
+              skills: competencySource.map((comp) => ({
+                id: comp.id,
+                name: comp.description,
+                type: mapCompetencyType(comp.competenceType),
+                level: "знать" as const,
+              })),
+              type:
+                competencySource[0]?.competenceType === 0
+                  ? "ОПК"
+                  : competencySource[0]?.competenceType === 1
+                    ? "УК"
+                    : "ПК",
+              description:
+                (isMeaningfulText(disc.description) ? disc.description : "") ||
+                (firstMeaningfulDescription ?? "").slice(0, 120),
+            };
+          }),
         );
       }
     }

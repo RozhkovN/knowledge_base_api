@@ -72,7 +72,7 @@ func main() {
 		log.Fatal("sheet has no data rows")
 	}
 
-	payload := buildPayloadMatrix(rows)
+	payload := buildPayloadMatrix(f, targetSheet, len(rows), len(rows[2]))
 	buf, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		log.Fatalf("marshal json: %v", err)
@@ -118,19 +118,27 @@ func parseSemesterNumber(raw string) int {
 	return n
 }
 
-func rowValue(row []string, idx int) string {
-	if idx < 0 || idx >= len(row) {
+func cellValue(f *excelize.File, sheet string, rowNum, colNum int) string {
+	if rowNum <= 0 || colNum <= 0 {
 		return ""
 	}
-	return strings.TrimSpace(row[idx])
+	cellName, err := excelize.CoordinatesToCellName(colNum, rowNum)
+	if err != nil {
+		return ""
+	}
+	v, err := f.GetCellValue(sheet, cellName)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(v)
 }
 
 // lastNonEmptyLeft ищет в строке ближайшее непустое значение слева от колонки col (включительно).
 // В эксель «направление» часто проставлено только над первым блоком специализаций этого направления;
 // остальные блоки должны наследовать то же название.
-func lastNonEmptyLeft(row []string, col int) string {
-	for c := col; c >= 0; c-- {
-		v := rowValue(row, c)
+func lastNonEmptyLeft(f *excelize.File, sheet string, rowNum, colNum int) string {
+	for c := colNum; c >= 1; c-- {
+		v := cellValue(f, sheet, rowNum, c)
 		if v != "" {
 			return v
 		}
@@ -138,15 +146,14 @@ func lastNonEmptyLeft(row []string, col int) string {
 	return ""
 }
 
-func buildPayloadMatrix(rows [][]string) ImportPayload {
+func buildPayloadMatrix(f *excelize.File, sheet string, totalRows, headerCols int) ImportPayload {
 	type location struct {
 		d, s, se, di int
 	}
-	headerRow := rows[2]
 	var starts []int
-	for i, v := range headerRow {
-		if normalize(v) == "кафедра" {
-			starts = append(starts, i)
+	for col := 1; col <= headerCols+4; col++ {
+		if normalize(cellValue(f, sheet, 3, col)) == "кафедра" {
+			starts = append(starts, col)
 		}
 	}
 	if len(starts) == 0 {
@@ -166,8 +173,8 @@ func buildPayloadMatrix(rows [][]string) ImportPayload {
 	// но строки всё ещё относятся к тому же семестру — переносим номер вниз.
 	lastSemester := 0
 
-	for _, row := range rows[3:] {
-		if sn := parseSemesterNumber(rowValue(row, 1)); sn > 0 {
+	for rowNum := 4; rowNum <= totalRows; rowNum++ {
+		if sn := parseSemesterNumber(cellValue(f, sheet, rowNum, 2)); sn > 0 {
 			lastSemester = sn
 		}
 		semNum := lastSemester
@@ -176,13 +183,13 @@ func buildPayloadMatrix(rows [][]string) ImportPayload {
 		}
 
 		for _, start := range starts {
-			direction := lastNonEmptyLeft(rows[0], start)
-			spec := lastNonEmptyLeft(rows[1], start)
+			direction := lastNonEmptyLeft(f, sheet, 1, start)
+			spec := lastNonEmptyLeft(f, sheet, 2, start)
 			if direction == "" || spec == "" {
 				continue
 			}
 
-			discipline := rowValue(row, start+1)
+			discipline := cellValue(f, sheet, rowNum, start+1)
 			dKey := direction
 			sKey := dKey + "::" + spec
 			seKey := sKey + "::" + strconv.Itoa(semNum)
@@ -229,19 +236,19 @@ func buildPayloadMatrix(rows [][]string) ImportPayload {
 				compMap[diKey] = map[string]*TreeCompetency{}
 			}
 
-			parseCompCell(diKey, start, "УК", row, disc, compMap[diKey], lastCompByBlockAndType)
-			parseCompCell(diKey, start+4, "ПК", row, disc, compMap[diKey], lastCompByBlockAndType)
-			parseCompCell(diKey, start+8, "ОПК", row, disc, compMap[diKey], lastCompByBlockAndType)
+			parseCompCell(f, sheet, diKey, rowNum, start, "УК", disc, compMap[diKey], lastCompByBlockAndType)
+			parseCompCell(f, sheet, diKey, rowNum, start+4, "ПК", disc, compMap[diKey], lastCompByBlockAndType)
+			parseCompCell(f, sheet, diKey, rowNum, start+8, "ОПК", disc, compMap[diKey], lastCompByBlockAndType)
 		}
 	}
 	return payload
 }
 
-func parseCompCell(disciplineKey string, base int, compLabel string, row []string, discipline *TreeDiscipline, compByKey map[string]*TreeCompetency, last map[string]string) {
-	desc := rowValue(row, base+2)
-	code := rowValue(row, base+3)
-	zunType := normalize(rowValue(row, base+4))
-	text := rowValue(row, base+5)
+func parseCompCell(f *excelize.File, sheet, disciplineKey string, rowNum, base int, compLabel string, discipline *TreeDiscipline, compByKey map[string]*TreeCompetency, last map[string]string) {
+	desc := cellValue(f, sheet, rowNum, base+2)
+	code := cellValue(f, sheet, rowNum, base+3)
+	zunType := normalize(cellValue(f, sheet, rowNum, base+4))
+	text := cellValue(f, sheet, rowNum, base+5)
 	compType := compTypeFromLabel(compLabel)
 	if compType < 0 {
 		return
