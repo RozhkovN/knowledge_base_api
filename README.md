@@ -60,17 +60,20 @@ docker compose down -v
 ## 2) Локальный запуск без Docker
 
 ```bash
+cd backend
 export DATABASE_URL='postgres://postgres:postgres@localhost:5432/baza?sslmode=disable'
 export PORT=8900
-go run ./backend/cmd/server
+go run ./cmd/server
 ```
 
 ## 3) Скрипт Excel -> JSON
 
 Скрипт читает Excel и собирает JSON для импорта в API.
 
+Из корня репозитория (файл Excel лежит рядом с папкой `backend`):
+
 ```bash
-go run ./backend/cmd/xlsx2json -in "проект_таблицы_2.xlsx" -out import_payload.json
+cd backend && go run ./cmd/xlsx2json -in "../проект_таблицы_2.xlsx" -out "../import_payload.json"
 ```
 
 ## 4) Импорт JSON в БД через ручку

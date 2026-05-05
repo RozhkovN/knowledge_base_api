@@ -125,6 +125,19 @@ func rowValue(row []string, idx int) string {
 	return strings.TrimSpace(row[idx])
 }
 
+// lastNonEmptyLeft ищет в строке ближайшее непустое значение слева от колонки col (включительно).
+// В эксель «направление» часто проставлено только над первым блоком специализаций этого направления;
+// остальные блоки должны наследовать то же название.
+func lastNonEmptyLeft(row []string, col int) string {
+	for c := col; c >= 0; c-- {
+		v := rowValue(row, c)
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func buildPayloadMatrix(rows [][]string) ImportPayload {
 	type location struct {
 		d, s, se, di int
@@ -149,16 +162,22 @@ func buildPayloadMatrix(rows [][]string) ImportPayload {
 	payload := ImportPayload{Directions: []TreeDirection{}}
 	lastDisciplineByBlock := map[int]string{}
 	lastCompByBlockAndType := map[string]string{}
+	// В таблице «СЕМЕСТР» заполнен только на строках-разделителях; ниже по листу ячейка пустая,
+	// но строки всё ещё относятся к тому же семестру — переносим номер вниз.
+	lastSemester := 0
 
 	for _, row := range rows[3:] {
-		semNum := parseSemesterNumber(rowValue(row, 1))
+		if sn := parseSemesterNumber(rowValue(row, 1)); sn > 0 {
+			lastSemester = sn
+		}
+		semNum := lastSemester
 		if semNum <= 0 {
 			continue
 		}
 
 		for _, start := range starts {
-			direction := rowValue(rows[0], start)
-			spec := rowValue(rows[1], start)
+			direction := lastNonEmptyLeft(rows[0], start)
+			spec := lastNonEmptyLeft(rows[1], start)
 			if direction == "" || spec == "" {
 				continue
 			}
@@ -210,15 +229,15 @@ func buildPayloadMatrix(rows [][]string) ImportPayload {
 				compMap[diKey] = map[string]*TreeCompetency{}
 			}
 
-			parseCompCell(start, "УК", row, disc, compMap[diKey], lastCompByBlockAndType)
-			parseCompCell(start+4, "ПК", row, disc, compMap[diKey], lastCompByBlockAndType)
-			parseCompCell(start+8, "ОПК", row, disc, compMap[diKey], lastCompByBlockAndType)
+			parseCompCell(diKey, start, "УК", row, disc, compMap[diKey], lastCompByBlockAndType)
+			parseCompCell(diKey, start+4, "ПК", row, disc, compMap[diKey], lastCompByBlockAndType)
+			parseCompCell(diKey, start+8, "ОПК", row, disc, compMap[diKey], lastCompByBlockAndType)
 		}
 	}
 	return payload
 }
 
-func parseCompCell(base int, compLabel string, row []string, discipline *TreeDiscipline, compByKey map[string]*TreeCompetency, last map[string]string) {
+func parseCompCell(disciplineKey string, base int, compLabel string, row []string, discipline *TreeDiscipline, compByKey map[string]*TreeCompetency, last map[string]string) {
 	desc := rowValue(row, base+2)
 	code := rowValue(row, base+3)
 	zunType := normalize(rowValue(row, base+4))
@@ -228,7 +247,9 @@ func parseCompCell(base int, compLabel string, row []string, discipline *TreeDis
 		return
 	}
 
-	lastKey := strconv.Itoa(base) + "::" + compLabel
+	// Состояние «последней компетенции» привязываем к дисциплине, иначе при смене предмета
+	// last указывает на код из compByKey другой дисциплины → nil и паника.
+	lastKey := disciplineKey + "|" + strconv.Itoa(base) + "|" + compLabel
 	if desc != "" || code != "" {
 		if code == "" {
 			code = compLabel + "-" + strconv.Itoa(len(compByKey)+1)
@@ -255,6 +276,9 @@ func parseCompCell(base int, compLabel string, row []string, discipline *TreeDis
 		return
 	}
 	c := compByKey[key]
+	if c == nil {
+		return
+	}
 	switch {
 	case strings.Contains(zunType, "знан"):
 		c.Knowledge = text
