@@ -4,6 +4,9 @@ dist/
 build/
 *.exe
 *.out
+frontend/node_modules/
+frontend/.next/
+frontend/out/
 
 ### Logs / temp
 tmp/

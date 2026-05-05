@@ -12,6 +12,7 @@
 
 В проекте уже есть `Dockerfile` и `docker-compose.yml`, внутри поднимаются:
 
+- `frontend` — UI на порту `3900` (через Nginx)
 - `api` — Go backend на порту `8900`
 - `postgres` — PostgreSQL 16 с volume для сохранения данных
 
@@ -29,9 +30,16 @@ docker compose up -d --build
 curl http://localhost:8900/health
 ```
 
+Фронтенд:
+
+```bash
+open http://localhost:3900
+```
+
 По умолчанию значения берутся из `.env`:
 
 - `APP_PORT`
+- `FRONTEND_PORT`
 - `POSTGRES_PORT`
 - `POSTGRES_DB`
 - `POSTGRES_USER`
@@ -54,7 +62,7 @@ docker compose down -v
 ```bash
 export DATABASE_URL='postgres://postgres:postgres@localhost:5432/baza?sslmode=disable'
 export PORT=8900
-go run ./cmd/server
+go run ./backend/cmd/server
 ```
 
 ## 3) Скрипт Excel -> JSON
@@ -62,7 +70,7 @@ go run ./cmd/server
 Скрипт читает Excel и собирает JSON для импорта в API.
 
 ```bash
-go run ./cmd/xlsx2json -in "проект_таблицы_2.xlsx" -out import_payload.json
+go run ./backend/cmd/xlsx2json -in "проект_таблицы_2.xlsx" -out import_payload.json
 ```
 
 ## 4) Импорт JSON в БД через ручку
