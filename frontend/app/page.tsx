@@ -24,6 +24,20 @@ import { CompetencyMap } from "@/src/components/competency-map";
 import { ComparisonPanel } from "@/src/components/comparison-panel";
 import { PageHeader } from "@/src/components/page-header";
 import { useKnowledgeTree } from "@/src/lib/knowledge-api";
+import type { CompetencyType, Discipline } from "@/src/types";
+
+function mapCompetencyType(code: number): CompetencyType {
+  switch (code) {
+    case 0:
+      return "ОПК";
+    case 1:
+      return "УК";
+    case 2:
+      return "ПК";
+    default:
+      return "ОПК";
+  }
+}
 
 export default function Home() {
   const { directions } = useKnowledgeTree();
@@ -57,7 +71,7 @@ export default function Home() {
   }, [specializations, selectedSpecializationId]);
 
   // Дисциплины выбранной специализации
-  const disciplines = useMemo(() => {
+  const disciplines = useMemo<Discipline[]>(() => {
     if (!selectedSpecializationId) return [];
     for (const direction of directions) {
       for (const spec of direction.specializations ?? []) {
@@ -70,12 +84,7 @@ export default function Home() {
             skills: (disc.competencies ?? []).map((comp) => ({
               id: comp.id,
               name: comp.description,
-              type:
-                comp.competenceType === 0
-                  ? "ОПК"
-                  : comp.competenceType === 1
-                    ? "УК"
-                    : "ПК",
+              type: mapCompetencyType(comp.competenceType),
               level: "знать" as const,
             })),
             type:
