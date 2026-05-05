@@ -1,0 +1,25 @@
+### Build artifacts
+bin/
+dist/
+build/
+*.exe
+*.out
+
+### Logs / temp
+tmp/
+*.log
+
+### IDE / OS
+.DS_Store
+.idea/
+.vscode/
+
+### Local env
+.env
+.env.*
+!.env.example
+
+### Project data files (do not commit)
+проект_таблицы_2.xlsx
+import_payload.json
+baza-znanii.ts
